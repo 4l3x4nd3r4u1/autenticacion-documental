@@ -122,7 +122,6 @@ function App() {
                   <button className="image-row" type="button" onClick={() => selectImage(image)}>
                     <img src={image.file_url} alt="" width="64" height="48" />
                     <span>
-                      <strong>{image.original_name}</strong>
                       <small>
                         {image.width} × {image.height} · {image.status}
                       </small>
