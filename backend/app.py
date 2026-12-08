@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 from flask import Flask, jsonify, request, send_from_directory
 from werkzeug.utils import secure_filename
+from werkzeug.exceptions import HTTPException
 
 from .analysis import AnalysisError, analyze_document
 
@@ -41,6 +42,15 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.get("/api/health")
     def health():
         return jsonify({"status": "ok"})
+
+    @app.errorhandler(Exception)
+    def handle_api_exception(error):
+        if isinstance(error, HTTPException):
+            return error
+        if request.path.startswith("/api/"):
+            app.logger.exception("Error interno en %s", request.path)
+            return _error("Error interno durante la operación.", 500)
+        raise error
 
     @app.post("/api/images")
     def register_image():

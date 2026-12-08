@@ -9,6 +9,20 @@ function withFileUrl(image) {
   };
 }
 
+async function readResponse(response, fallbackMessage) {
+  const body = await response.text();
+  let data;
+  try {
+    data = body ? JSON.parse(body) : {};
+  } catch {
+    throw new Error(`El backend respondió con un formato inválido (${response.status}).`);
+  }
+  if (!response.ok) {
+    throw new Error(data.error || fallbackMessage);
+  }
+  return data;
+}
+
 function App() {
   const [images, setImages] = useState([]);
   const [selectedImage, setSelectedImage] = useState(null);
@@ -21,10 +35,7 @@ function App() {
 
   async function loadImages() {
     const response = await fetch("/api/images");
-    const data = await response.json();
-    if (!response.ok) {
-      throw new Error(data.error || "No se pudieron consultar las fotografías.");
-    }
+    const data = await readResponse(response, "No se pudieron consultar las fotografías.");
     const loadedImages = data.items.map(withFileUrl);
     setImages(loadedImages);
     return loadedImages;
@@ -46,10 +57,7 @@ function App() {
         method: "POST",
         body: formData,
       });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "No se pudo registrar la fotografía.");
-      }
+      const data = await readResponse(response, "No se pudo registrar la fotografía.");
 
       const registeredImage = withFileUrl(data);
       await loadImages();
@@ -99,10 +107,7 @@ function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reference_id: "bolivia-ci-front" }),
       });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "No se pudo analizar la imagen.");
-      }
+      const data = await readResponse(response, "No se pudo analizar la imagen.");
       setAnalysis(data);
     } catch (error) {
       setAnalysisError(error.message);
