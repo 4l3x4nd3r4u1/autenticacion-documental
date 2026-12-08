@@ -123,7 +123,7 @@ function App() {
                     <img src={image.file_url} alt="" width="64" height="48" />
                     <span>
                       <small>
-                        {image.width} × {image.height} · {image.status}
+                        {image.width} × {image.height}
                       </small>
                     </span>
                   </button>
