@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import cv2
 import numpy as np
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
 from werkzeug.utils import secure_filename
 
 
@@ -96,6 +96,46 @@ def create_app(test_config: dict | None = None) -> Flask:
             return _error("No se pudo guardar la fotografía.", 500)
 
         return jsonify(metadata), 201
+
+    @app.get("/api/images")
+    def list_images():
+        """Listar las fotografías registradas para su posterior selección."""
+
+        metadata_dir = Path(app.config["METADATA_DIR"])
+        images = []
+        for metadata_path in metadata_dir.glob("*.json"):
+            try:
+                metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+
+            metadata["file_url"] = f"/api/images/{metadata['id']}/file"
+            images.append(metadata)
+
+        images.sort(key=lambda item: item.get("created_at", ""), reverse=True)
+        return jsonify({"items": images, "total": len(images)})
+
+    @app.get("/api/images/<image_id>/file")
+    def get_image_file(image_id: str):
+        """Servir una fotografía registrada para mostrar su miniatura."""
+
+        if len(image_id) != 32 or any(character not in "0123456789abcdef" for character in image_id):
+            return _error("La fotografía no existe.", 404)
+
+        metadata_path = Path(app.config["METADATA_DIR"]) / f"{image_id}.json"
+        if not metadata_path.is_file():
+            return _error("La fotografía no existe.", 404)
+
+        try:
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return _error("No se pudieron leer los metadatos de la fotografía.", 500)
+
+        image_path = Path(app.config["UPLOAD_DIR"]) / metadata["stored_name"]
+        if not image_path.is_file():
+            return _error("El archivo de la fotografía no existe.", 404)
+
+        return send_from_directory(image_path.parent, image_path.name)
 
     return app
 

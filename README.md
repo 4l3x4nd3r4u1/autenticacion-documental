@@ -4,7 +4,7 @@ Proyecto nuevo para construir, por incrementos, un prototipo de compatibilidad d
 
 ## Alcance inicial
 
-La primera entrega implementa la HU01: registrar una fotografía documental para analizarla posteriormente.
+La primera entrega implementa la HU01 y la HU02: registrar fotografías documentales y consultarlas para seleccionar una posteriormente.
 
 La HU01 permite:
 
@@ -12,6 +12,7 @@ La HU01 permite:
 - validar que sea una imagen legible;
 - conservarla con un identificador único;
 - registrar nombre, fecha, dimensiones y estado `Pendiente`.
+- consultar las fotografías registradas y mostrar una miniatura.
 
 Las fotografías cargadas y sus metadatos se guardan localmente y no se incluyen en Git.
 
@@ -38,15 +39,19 @@ La API queda disponible en `http://127.0.0.1:5000`.
 python -m pytest -q
 ```
 
-## Endpoint de la HU01
+## Endpoints de HU01 y HU02
 
 `POST /api/images` recibe el campo multipart `image`.
 
 Respuesta exitosa: `201 Created`, con el identificador de la fotografía y estado `Pendiente`.
 
+`GET /api/images` devuelve las fotografías registradas, ordenadas desde la más reciente.
+
+`GET /api/images/<id>/file` sirve la imagen registrada para mostrar su miniatura.
+
 `GET /api/health` comprueba que el backend esté disponible.
 
 ## Limitaciones actuales
 
-Todavía no se analiza la autenticidad ni se genera score. Esas capacidades pertenecen a la HU03 y se implementarán después de completar el registro y consulta de fotografías.
+Todavía no se analiza la autenticidad ni se genera score. Esas capacidades pertenecen a la HU03 y se implementarán después.
 
