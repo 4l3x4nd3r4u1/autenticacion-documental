@@ -100,3 +100,35 @@ def test_register_rejects_small_image(client):
 
     assert response.status_code == 422
 
+
+def test_list_registered_images_and_serve_preview(client):
+    upload_response = client.post(
+        "/api/images",
+        data={
+            "image": (io.BytesIO(make_png()), "documento.png", "image/png"),
+        },
+        content_type="multipart/form-data",
+    )
+    image_id = upload_response.get_json()["id"]
+
+    list_response = client.get("/api/images")
+
+    assert list_response.status_code == 200
+    payload = list_response.get_json()
+    assert payload["total"] == 1
+    assert payload["items"][0]["id"] == image_id
+    assert payload["items"][0]["status"] == "Pendiente"
+    assert payload["items"][0]["file_url"] == f"/api/images/{image_id}/file"
+
+    preview_response = client.get(f"/api/images/{image_id}/file")
+
+    assert preview_response.status_code == 200
+    assert preview_response.mimetype == "image/png"
+
+
+def test_list_images_is_empty_without_registrations(client):
+    response = client.get("/api/images")
+
+    assert response.status_code == 200
+    assert response.get_json() == {"items": [], "total": 0}
+
