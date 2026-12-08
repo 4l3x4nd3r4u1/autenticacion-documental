@@ -14,7 +14,7 @@ function App() {
   const [selectedImage, setSelectedImage] = useState(null);
   const [analysis, setAnalysis] = useState(null);
   const [analysisError, setAnalysisError] = useState("");
-  const [showList, setShowList] = useState(false);
+  const [galleryMode, setGalleryMode] = useState(null);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [analysisLoading, setAnalysisLoading] = useState(false);
@@ -56,7 +56,7 @@ function App() {
       setSelectedImage(registeredImage);
       setAnalysis(null);
       setAnalysisError("");
-      setShowList(false);
+      setGalleryMode(null);
       setMessage(`Registrada: ${data.original_name}`);
     } catch (error) {
       setMessage(error.message);
@@ -77,7 +77,11 @@ function App() {
     setSelectedImage(image);
     setAnalysis(null);
     setAnalysisError("");
-    setShowList(false);
+    const shouldAnalyze = galleryMode === "analyze";
+    setGalleryMode(null);
+    if (shouldAnalyze) {
+      analyzeImage(image);
+    }
   }
 
   function closeViewer() {
@@ -86,13 +90,11 @@ function App() {
     setAnalysisError("");
   }
 
-  async function analyzeSelectedImage() {
-    if (!selectedImage) return;
-
+  async function analyzeImage(image) {
     setAnalysisLoading(true);
     setAnalysisError("");
     try {
-      const response = await fetch(`/api/images/${selectedImage.id}/analyze`, {
+      const response = await fetch(`/api/images/${image.id}/analyze`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reference_id: "bolivia-ci-front" }),
@@ -131,20 +133,29 @@ function App() {
         <button
           className="list-button"
           type="button"
-          onClick={() => setShowList((visible) => !visible)}
-          aria-expanded={showList}
+          onClick={() => setGalleryMode((mode) => mode === "view" ? null : "view")}
+          aria-expanded={galleryMode === "view"}
         >
           Ver imágenes ({images.length})
+        </button>
+
+        <button
+          className="list-button"
+          type="button"
+          onClick={() => setGalleryMode((mode) => mode === "analyze" ? null : "analyze")}
+          aria-expanded={galleryMode === "analyze"}
+        >
+          Analizar imagen
         </button>
       </nav>
 
       {message && <p className="message" role="status">{message}</p>}
 
-      {showList && (
+      {galleryMode && (
         <section className="image-list" aria-label="Imágenes registradas">
           <div className="section-heading">
-            <h2>Imágenes registradas</h2>
-            <button type="button" onClick={() => setShowList(false)}>
+            <h2>{galleryMode === "analyze" ? "Seleccionar imagen para analizar" : "Imágenes registradas"}</h2>
+            <button type="button" onClick={() => setGalleryMode(null)}>
               Cerrar
             </button>
           </div>
@@ -165,7 +176,7 @@ function App() {
         </section>
       )}
 
-      {!selectedImage && !showList && (
+      {!selectedImage && !galleryMode && (
         <p className="empty-state">Selecciona una imagen para verla aquí.</p>
       )}
 
@@ -182,15 +193,7 @@ function App() {
           </button>
           <div className="image-viewer" onClick={(event) => event.stopPropagation()}>
             <img src={selectedImage.file_url} alt="Fotografía seleccionada" />
-            <button
-              className="analyze-button"
-              type="button"
-              onClick={analyzeSelectedImage}
-              disabled={analysisLoading}
-            >
-              {analysisLoading ? "Analizando..." : "Analizar imagen"}
-            </button>
-
+            {analysisLoading && <p className="analysis-loading">Analizando...</p>}
             {analysisError && <p className="analysis-error">{analysisError}</p>}
 
             {analysis && (
