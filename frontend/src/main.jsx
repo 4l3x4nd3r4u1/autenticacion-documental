@@ -12,9 +12,12 @@ function withFileUrl(image) {
 function App() {
   const [images, setImages] = useState([]);
   const [selectedImage, setSelectedImage] = useState(null);
+  const [analysis, setAnalysis] = useState(null);
+  const [analysisError, setAnalysisError] = useState("");
   const [showList, setShowList] = useState(false);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+  const [analysisLoading, setAnalysisLoading] = useState(false);
 
   async function loadImages() {
     const response = await fetch("/api/images");
@@ -51,6 +54,8 @@ function App() {
       const registeredImage = withFileUrl(data);
       await loadImages();
       setSelectedImage(registeredImage);
+      setAnalysis(null);
+      setAnalysisError("");
       setShowList(false);
       setMessage(`Registrada: ${data.original_name}`);
     } catch (error) {
@@ -70,7 +75,38 @@ function App() {
 
   function selectImage(image) {
     setSelectedImage(image);
+    setAnalysis(null);
+    setAnalysisError("");
     setShowList(false);
+  }
+
+  function closeViewer() {
+    setSelectedImage(null);
+    setAnalysis(null);
+    setAnalysisError("");
+  }
+
+  async function analyzeSelectedImage() {
+    if (!selectedImage) return;
+
+    setAnalysisLoading(true);
+    setAnalysisError("");
+    try {
+      const response = await fetch(`/api/images/${selectedImage.id}/analyze`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reference_id: "bolivia-ci-front" }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || "No se pudo analizar la imagen.");
+      }
+      setAnalysis(data);
+    } catch (error) {
+      setAnalysisError(error.message);
+    } finally {
+      setAnalysisLoading(false);
+    }
   }
 
   return (
@@ -139,14 +175,68 @@ function App() {
           role="dialog"
           aria-modal="true"
           aria-label="Imagen seleccionada"
-          onClick={() => setSelectedImage(null)}
+          onClick={closeViewer}
         >
-          <button className="close-button" type="button" onClick={() => setSelectedImage(null)}>
+          <button className="close-button" type="button" onClick={closeViewer}>
             ×
           </button>
           <div className="image-viewer" onClick={(event) => event.stopPropagation()}>
-            <img src={selectedImage.file_url} alt={selectedImage.original_name} />
-            <p>{selectedImage.original_name}</p>
+            <img src={selectedImage.file_url} alt="Fotografía seleccionada" />
+            <button
+              className="analyze-button"
+              type="button"
+              onClick={analyzeSelectedImage}
+              disabled={analysisLoading}
+            >
+              {analysisLoading ? "Analizando..." : "Analizar imagen"}
+            </button>
+
+            {analysisError && <p className="analysis-error">{analysisError}</p>}
+
+            {analysis && (
+              <section className="analysis-panel" aria-label="Resultado del análisis">
+                <div className="analysis-summary">
+                  <div>
+                    <p className="analysis-label">Resultado</p>
+                    <p className="analysis-status">{analysis.status}</p>
+                  </div>
+                  <div>
+                    <p className="analysis-label">Score</p>
+                    <p className="analysis-score">{analysis.score}%</p>
+                  </div>
+                </div>
+
+                <ul className="analysis-reasons">
+                  {analysis.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+                </ul>
+
+                <div className="analysis-images">
+                  <figure>
+                    <img src={analysis.artifacts.rectified} alt="Vista corregida" />
+                    <figcaption>Vista corregida</figcaption>
+                  </figure>
+                  <figure>
+                    <img src={analysis.artifacts.aligned} alt="Vista alineada" />
+                    <figcaption>Vista alineada</figcaption>
+                  </figure>
+                  <figure>
+                    <img src={analysis.artifacts.heatmap} alt="Mapa de calor" />
+                    <figcaption>Mapa de calor</figcaption>
+                  </figure>
+                </div>
+
+                <details>
+                  <summary>Ver transformaciones y métricas</summary>
+                  <pre>{JSON.stringify({
+                    transformations: analysis.transformations,
+                    metrics: analysis.metrics,
+                    registration: analysis.registration,
+                    geometry: analysis.geometry,
+                    pose: analysis.pose,
+                  }, null, 2)}</pre>
+                </details>
+              </section>
+            )}
           </div>
         </div>
       )}
