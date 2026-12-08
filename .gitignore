@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+
+# Fotografías y metadatos generados localmente
+data/uploads/*
+data/metadata/*
+!data/uploads/.gitkeep
+!data/metadata/.gitkeep
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
