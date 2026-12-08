@@ -9,6 +9,57 @@ function withFileUrl(image) {
   };
 }
 
+function AnalysisResult({ analysis }) {
+  return (
+    <section className="analysis-panel" aria-label="Resultado del análisis">
+      <div className="analysis-summary">
+        <div>
+          <p className="analysis-label">Resultado</p>
+          <p className="analysis-status">{analysis.status}</p>
+        </div>
+        <div>
+          <p className="analysis-label">Score</p>
+          <p className="analysis-score">{analysis.score}%</p>
+        </div>
+      </div>
+
+      <p className="analysis-note">
+        El score representa compatibilidad visual y geométrica experimental; no es una probabilidad legal de autenticidad.
+      </p>
+
+      <ul className="analysis-reasons">
+        {analysis.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+      </ul>
+
+      <div className="analysis-images">
+        <figure>
+          <img src={analysis.artifacts.rectified} alt="Vista corregida" />
+          <figcaption>Vista corregida</figcaption>
+        </figure>
+        <figure>
+          <img src={analysis.artifacts.aligned} alt="Vista alineada" />
+          <figcaption>Vista alineada</figcaption>
+        </figure>
+        <figure>
+          <img src={analysis.artifacts.heatmap} alt="Mapa de calor" />
+          <figcaption>Mapa de calor</figcaption>
+        </figure>
+      </div>
+
+      <details>
+        <summary>Ver transformaciones y métricas</summary>
+        <pre>{JSON.stringify({
+          transformations: analysis.transformations,
+          metrics: analysis.metrics,
+          registration: analysis.registration,
+          geometry: analysis.geometry,
+          pose: analysis.pose,
+        }, null, 2)}</pre>
+      </details>
+    </section>
+  );
+}
+
 async function readResponse(response, fallbackMessage) {
   const body = await response.text();
   let data;
@@ -26,6 +77,7 @@ async function readResponse(response, fallbackMessage) {
 function App() {
   const [images, setImages] = useState([]);
   const [selectedImage, setSelectedImage] = useState(null);
+  const [viewerOpen, setViewerOpen] = useState(false);
   const [analysis, setAnalysis] = useState(null);
   const [analysisError, setAnalysisError] = useState("");
   const [galleryMode, setGalleryMode] = useState(null);
@@ -62,6 +114,7 @@ function App() {
       const registeredImage = withFileUrl(data);
       await loadImages();
       setSelectedImage(registeredImage);
+      setViewerOpen(true);
       setAnalysis(null);
       setAnalysisError("");
       setGalleryMode(null);
@@ -88,12 +141,16 @@ function App() {
     const shouldAnalyze = galleryMode === "analyze";
     setGalleryMode(null);
     if (shouldAnalyze) {
+      setViewerOpen(false);
       analyzeImage(image);
+    } else {
+      setViewerOpen(true);
     }
   }
 
   function closeViewer() {
     setSelectedImage(null);
+    setViewerOpen(false);
     setAnalysis(null);
     setAnalysisError("");
   }
@@ -156,6 +213,15 @@ function App() {
 
       {message && <p className="message" role="status">{message}</p>}
 
+      {selectedImage && !viewerOpen && (
+        <section className="analysis-main" aria-label="Análisis de la imagen seleccionada">
+          <img className="analysis-main-image" src={selectedImage.file_url} alt="Fotografía seleccionada" />
+          {analysisLoading && <p className="analysis-loading">Analizando...</p>}
+          {analysisError && <p className="analysis-error">{analysisError}</p>}
+          {analysis && <AnalysisResult analysis={analysis} />}
+        </section>
+      )}
+
       {galleryMode && (
         <section className="image-list" aria-label="Imágenes registradas">
           <div className="section-heading">
@@ -185,7 +251,7 @@ function App() {
         <p className="empty-state">Selecciona una imagen para verla aquí.</p>
       )}
 
-      {selectedImage && (
+      {selectedImage && viewerOpen && (
         <div
           className="image-overlay"
           role="dialog"
@@ -198,53 +264,6 @@ function App() {
           </button>
           <div className="image-viewer" onClick={(event) => event.stopPropagation()}>
             <img src={selectedImage.file_url} alt="Fotografía seleccionada" />
-            {analysisLoading && <p className="analysis-loading">Analizando...</p>}
-            {analysisError && <p className="analysis-error">{analysisError}</p>}
-
-            {analysis && (
-              <section className="analysis-panel" aria-label="Resultado del análisis">
-                <div className="analysis-summary">
-                  <div>
-                    <p className="analysis-label">Resultado</p>
-                    <p className="analysis-status">{analysis.status}</p>
-                  </div>
-                  <div>
-                    <p className="analysis-label">Score</p>
-                    <p className="analysis-score">{analysis.score}%</p>
-                  </div>
-                </div>
-
-                <ul className="analysis-reasons">
-                  {analysis.reasons.map((reason) => <li key={reason}>{reason}</li>)}
-                </ul>
-
-                <div className="analysis-images">
-                  <figure>
-                    <img src={analysis.artifacts.rectified} alt="Vista corregida" />
-                    <figcaption>Vista corregida</figcaption>
-                  </figure>
-                  <figure>
-                    <img src={analysis.artifacts.aligned} alt="Vista alineada" />
-                    <figcaption>Vista alineada</figcaption>
-                  </figure>
-                  <figure>
-                    <img src={analysis.artifacts.heatmap} alt="Mapa de calor" />
-                    <figcaption>Mapa de calor</figcaption>
-                  </figure>
-                </div>
-
-                <details>
-                  <summary>Ver transformaciones y métricas</summary>
-                  <pre>{JSON.stringify({
-                    transformations: analysis.transformations,
-                    metrics: analysis.metrics,
-                    registration: analysis.registration,
-                    geometry: analysis.geometry,
-                    pose: analysis.pose,
-                  }, null, 2)}</pre>
-                </details>
-              </section>
-            )}
           </div>
         </div>
       )}

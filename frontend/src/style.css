@@ -198,6 +198,27 @@ button,
   text-align: center;
 }
 
+.analysis-loading {
+  margin: 0;
+  color: #697386;
+  text-align: center;
+}
+
+.analysis-main {
+  display: grid;
+  width: min(900px, 100%);
+  gap: 16px;
+  margin: 28px auto 0;
+  justify-items: center;
+}
+
+.analysis-main-image {
+  display: block;
+  max-width: 100%;
+  max-height: 520px;
+  object-fit: contain;
+}
+
 .analysis-panel {
   width: 100%;
   padding: 18px;
@@ -223,6 +244,11 @@ button,
 }
 
 .analysis-label {
+  color: #697386 !important;
+  font-size: 0.85rem;
+}
+
+.analysis-note {
   color: #697386 !important;
   font-size: 0.85rem;
 }
