@@ -4,7 +4,7 @@ Proyecto nuevo para construir, por incrementos, un prototipo de compatibilidad d
 
 ## Alcance inicial
 
-La primera entrega implementa la HU01 y la HU02: registrar fotografías documentales y consultarlas para seleccionar una posteriormente.
+La primera entrega implementa HU01, HU02 y una primera versión de HU03: registrar fotografías documentales, consultarlas y analizarlas contra una referencia didáctica.
 
 La HU01 permite:
 
@@ -49,6 +49,10 @@ Respuesta exitosa: `201 Created`, con el identificador de la fotografía y estad
 
 `GET /api/images/<id>/file` sirve la imagen registrada para mostrar su miniatura.
 
+`POST /api/images/<id>/analyze` analiza la fotografía contra la referencia `bolivia-ci-front`.
+
+El análisis genera una corrección de perspectiva, una alineación afín, gradientes, correlación, comparación SVD, regiones geométricas, score experimental y tres imágenes de evidencia. Los resultados se guardan localmente en `data/analysis/` y no se suben a Git.
+
 `GET /api/health` comprueba que el backend esté disponible.
 
 ## Ejecutar el frontend mínimo
@@ -65,5 +69,5 @@ Abrir `http://127.0.0.1:5173`. Esta primera interfaz permite registrar fotograf�
 
 ## Limitaciones actuales
 
-Todavía no se analiza la autenticidad ni se genera score. Esas capacidades pertenecen a la HU03 y se implementarán después.
+El score expresa compatibilidad experimental con la referencia disponible y no certifica autenticidad legal. La referencia de cédula es didáctica, tiene campos variables cubiertos y utiliza únicamente regiones fijas para la comparación.
 

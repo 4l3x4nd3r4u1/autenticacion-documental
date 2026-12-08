@@ -7,8 +7,10 @@ __pycache__/
 # Fotografías y metadatos generados localmente
 data/uploads/*
 data/metadata/*
+data/analysis/*
 !data/uploads/.gitkeep
 !data/metadata/.gitkeep
+!data/analysis/.gitkeep
 
 # Frontend
 frontend/node_modules/
