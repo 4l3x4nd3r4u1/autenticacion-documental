@@ -10,6 +10,8 @@ import numpy as np
 from flask import Flask, jsonify, request, send_from_directory
 from werkzeug.utils import secure_filename
 
+from .analysis import AnalysisError, analyze_document
+
 
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -24,6 +26,8 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.config.from_mapping(
         UPLOAD_DIR=project_root / "data" / "uploads",
         METADATA_DIR=project_root / "data" / "metadata",
+        ANALYSIS_DIR=project_root / "data" / "analysis",
+        REFERENCE_DIR=project_root / "references",
         MAX_IMAGE_BYTES=MAX_IMAGE_BYTES,
         MIN_IMAGE_SIDE=MIN_IMAGE_SIDE,
     )
@@ -32,6 +36,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     Path(app.config["UPLOAD_DIR"]).mkdir(parents=True, exist_ok=True)
     Path(app.config["METADATA_DIR"]).mkdir(parents=True, exist_ok=True)
+    Path(app.config["ANALYSIS_DIR"]).mkdir(parents=True, exist_ok=True)
 
     @app.get("/api/health")
     def health():
@@ -137,9 +142,83 @@ def create_app(test_config: dict | None = None) -> Flask:
 
         return send_from_directory(image_path.parent, image_path.name)
 
+    @app.post("/api/images/<image_id>/analyze")
+    def analyze_image(image_id: str):
+        """Analizar una fotografía registrada contra una referencia."""
+
+        if not _is_valid_id(image_id):
+            return _error("La fotografía no existe.", 404)
+
+        metadata_path = Path(app.config["METADATA_DIR"]) / f"{image_id}.json"
+        if not metadata_path.is_file():
+            return _error("La fotografía no existe.", 404)
+
+        try:
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return _error("No se pudieron leer los metadatos de la fotografía.", 500)
+
+        image_path = Path(app.config["UPLOAD_DIR"]) / metadata["stored_name"]
+        if not image_path.is_file():
+            return _error("El archivo de la fotografía no existe.", 404)
+
+        body = request.get_json(silent=True) or {}
+        reference_id = body.get("reference_id", "bolivia-ci-front")
+        analysis_id = uuid4().hex
+        analysis_dir = Path(app.config["ANALYSIS_DIR"])
+        artifact_dir = analysis_dir / analysis_id
+
+        try:
+            result = analyze_document(
+                image_path,
+                Path(app.config["REFERENCE_DIR"]),
+                artifact_dir,
+                analysis_id,
+                reference_id,
+            )
+        except AnalysisError as error:
+            return _error(str(error), 422)
+
+        result["analyzed_at"] = datetime.now(timezone.utc).isoformat()
+        result["artifacts"] = {
+            name: f"/api/analyses/{analysis_id}/{filename}"
+            for name, filename in result["artifacts"].items()
+        }
+        (analysis_dir / f"{analysis_id}.json").write_text(
+            json.dumps(result, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+        metadata["status"] = result["status"]
+        metadata["last_analysis_id"] = analysis_id
+        metadata["last_score"] = result["score"]
+        metadata_path.write_text(
+            json.dumps(metadata, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        return jsonify(result)
+
+    @app.get("/api/analyses/<analysis_id>/<artifact_name>")
+    def get_analysis_artifact(analysis_id: str, artifact_name: str):
+        if not _is_valid_id(analysis_id) or artifact_name not in {
+            "rectified.png",
+            "aligned.png",
+            "heatmap.png",
+        }:
+            return _error("El resultado solicitado no existe.", 404)
+
+        artifact_path = Path(app.config["ANALYSIS_DIR"]) / analysis_id / artifact_name
+        if not artifact_path.is_file():
+            return _error("El resultado solicitado no existe.", 404)
+        return send_from_directory(artifact_path.parent, artifact_path.name)
+
     return app
 
 
 def _error(message: str, status_code: int):
     return jsonify({"error": message}), status_code
+
+
+def _is_valid_id(value: str) -> bool:
+    return len(value) == 32 and all(character in "0123456789abcdef" for character in value)
 
