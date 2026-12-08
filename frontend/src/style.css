@@ -125,10 +125,9 @@ button,
   display: grid;
   width: 100%;
   gap: 8px;
-  padding: 8px;
-  border: 1px solid #e1e6ee;
-  border-radius: 8px;
-  background: #fff;
+  padding: 0;
+  border: 0;
+  background: transparent;
   text-align: left;
 }
 
@@ -138,8 +137,6 @@ button,
   height: auto;
   max-height: 220px;
   object-fit: contain;
-  border-radius: 4px;
-  background: #eef1f5;
 }
 
 .image-row span {
