@@ -244,14 +244,21 @@ def register_affine(capture: np.ndarray, reference: np.ndarray):
     inlier_count = int(inliers.sum())
     linear_part = affine[:, :2]
     scale = float((np.linalg.norm(linear_part[:, 0]) + np.linalg.norm(linear_part[:, 1])) / 2)
-    if inlier_count < 4 or not 0.5 <= scale <= 2.0:
+    rotation = float(np.degrees(np.arctan2(linear_part[1, 0], linear_part[0, 0])))
+    inlier_ratio = inlier_count / max(len(good_matches), 1)
+    if (
+        inlier_count < 6
+        or inlier_ratio < 0.5
+        or not 0.8 <= scale <= 1.2
+        or abs(rotation) > 20
+    ):
         return identity, _registration_stats(len(good_matches), inlier_count, 100.0, "identity")
 
     stats = _registration_stats(
         len(good_matches), inlier_count, inlier_error, "orb-ransac"
     )
     stats["rotation_deg"] = round(
-        float(np.degrees(np.arctan2(linear_part[1, 0], linear_part[0, 0]))), 4
+        rotation, 4
     )
     stats["scale"] = round(scale, 4)
     return affine.astype(np.float32), stats
@@ -365,7 +372,7 @@ def classify_result(metrics, geometry, registration, detection_method):
     reasons = []
     if detection_method == "image_bounds":
         reasons.append("No se detectó un borde completo; se usaron los límites de la fotografía.")
-    if registration["inliers"] < 4:
+    if registration["method"] != "orb-ransac" or registration["inliers"] < 6 or registration["inlier_ratio"] < 0.5:
         reasons.append("No hubo suficientes coincidencias para confirmar la alineación afín.")
     if registration["registration_error_px"] > 12:
         reasons.append("El error de alineación es alto.")
@@ -378,7 +385,13 @@ def classify_result(metrics, geometry, registration, detection_method):
     if not reasons:
         reasons.append("Las regiones fijas presentan compatibilidad visual y geométrica.")
 
-    if score >= 75 and registration["inliers"] >= 4 and registration["registration_error_px"] <= 12:
+    if (
+        score >= 75
+        and registration["method"] == "orb-ransac"
+        and registration["inliers"] >= 6
+        and registration["inlier_ratio"] >= 0.5
+        and registration["registration_error_px"] <= 12
+    ):
         status = "Compatible"
     elif score >= 50:
         status = "No concluyente"
