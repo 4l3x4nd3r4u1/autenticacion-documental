@@ -88,10 +88,69 @@ button:active,
   transition: background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out, transform 160ms ease-out;
 }
 
+.action-card {
+  display: flex;
+  flex: 1 1 210px;
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  padding: 12px 15px;
+  border: 1px solid #d6dce6;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #172033;
+  text-align: left;
+  transition: background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out, transform 160ms ease-out;
+}
+
 .icon-button:hover,
 .list-button:hover,
-.text-button:hover {
+.text-button:hover,
+.action-card:hover {
   border-color: #9ca8ba;
+}
+
+.action-card[data-active="true"] {
+  border-color: #172033;
+  background: #172033;
+  color: #ffffff;
+}
+
+.action-card input {
+  display: none;
+}
+
+.action-icon {
+  display: grid;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.action-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.action-copy strong {
+  font-size: 0.92rem;
+  font-weight: 400;
+}
+
+.action-copy span {
+  color: #758196;
+  font-size: 0.74rem;
+  line-height: 1.25;
+}
+
+.action-card[data-active="true"] .action-copy span {
+  color: #d2d9e5;
 }
 
 .icon-button {
@@ -433,6 +492,10 @@ button:active,
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .action-bar {
+    align-items: stretch;
+  }
+
   .analysis-images img {
     height: 150px;
   }
@@ -445,6 +508,10 @@ button:active,
 
   .action-bar {
     margin-top: 24px;
+  }
+
+  .action-card {
+    flex-basis: 100%;
   }
 
   .section-heading {

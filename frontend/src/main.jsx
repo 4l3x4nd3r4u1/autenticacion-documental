@@ -218,9 +218,12 @@ function App() {
       </header>
 
       <nav className="action-bar" aria-label="Acciones principales">
-        <label className="icon-button" title="Registrar fotografía">
-          <span aria-hidden="true">＋</span>
-          <span className="sr-only">Registrar fotografía</span>
+        <label className="action-card" title="Registrar una nueva fotografía">
+          <span className="action-icon" aria-hidden="true">＋</span>
+          <span className="action-copy">
+            <strong>Subir imagen</strong>
+            <span>Registrar una fotografía</span>
+          </span>
           <input
             type="file"
             accept=".jpg,.jpeg,.png,image/jpeg,image/png"
@@ -230,29 +233,37 @@ function App() {
         </label>
 
         <button
-          className="list-button"
+          className="action-card"
           type="button"
           onClick={() => setGalleryMode((mode) => mode === "view" ? null : "view")}
           aria-expanded={galleryMode === "view"}
           data-active={galleryMode === "view"}
         >
-          Ver imágenes ({images.length})
+          <span className="action-icon" aria-hidden="true">▦</span>
+          <span className="action-copy">
+            <strong>Ver imágenes</strong>
+            <span>Consultar registros ({images.length})</span>
+          </span>
         </button>
 
         <button
-          className="list-button"
+          className="action-card"
           type="button"
           onClick={() => setGalleryMode((mode) => mode === "analyze" ? null : "analyze")}
           aria-expanded={galleryMode === "analyze"}
           data-active={galleryMode === "analyze"}
         >
-          Analizar imagen
+          <span className="action-icon" aria-hidden="true">⌕</span>
+          <span className="action-copy">
+            <strong>Analizar imagen</strong>
+            <span>Comparar con referencia</span>
+          </span>
         </button>
       </nav>
 
       {message && <p className="message" role="status">{message}</p>}
 
-      {selectedImage && !viewerOpen && (
+      {selectedImage && !viewerOpen && !galleryMode && (
         <section className="analysis-main" aria-label="Análisis de la imagen seleccionada">
           <img className="analysis-main-image" src={selectedImage.file_url} alt="Fotografía seleccionada" />
           {analysisLoading && <p className="analysis-loading">Analizando...</p>}
