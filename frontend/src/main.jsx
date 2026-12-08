@@ -1,9 +1,18 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
+import "./style.css";
+
+function withFileUrl(image) {
+  return {
+    ...image,
+    file_url: image.file_url || `/api/images/${image.id}/file`,
+  };
+}
 
 function App() {
   const [images, setImages] = useState([]);
-  const [selectedFile, setSelectedFile] = useState(null);
+  const [selectedImage, setSelectedImage] = useState(null);
+  const [showList, setShowList] = useState(false);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -13,24 +22,21 @@ function App() {
     if (!response.ok) {
       throw new Error(data.error || "No se pudieron consultar las fotografías.");
     }
-    setImages(data.items);
+    const loadedImages = data.items.map(withFileUrl);
+    setImages(loadedImages);
+    return loadedImages;
   }
 
   useEffect(() => {
     loadImages().catch((error) => setMessage(error.message));
   }, []);
 
-  async function handleSubmit(event) {
-    event.preventDefault();
-    if (!selectedFile) {
-      setMessage("Selecciona una imagen antes de cargarla.");
-      return;
-    }
-
+  async function registerImage(file) {
     setLoading(true);
     setMessage("");
+
     const formData = new FormData();
-    formData.append("image", selectedFile);
+    formData.append("image", file);
 
     try {
       const response = await fetch("/api/images", {
@@ -42,10 +48,11 @@ function App() {
         throw new Error(data.error || "No se pudo registrar la fotografía.");
       }
 
-      setSelectedFile(null);
-      event.target.reset();
-      setMessage(`Fotografía registrada: ${data.original_name}`);
+      const registeredImage = withFileUrl(data);
       await loadImages();
+      setSelectedImage(registeredImage);
+      setShowList(false);
+      setMessage(`Registrada: ${data.original_name}`);
     } catch (error) {
       setMessage(error.message);
     } finally {
@@ -53,43 +60,93 @@ function App() {
     }
   }
 
+  function handleFileChange(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) {
+      registerImage(file);
+    }
+  }
+
+  function selectImage(image) {
+    setSelectedImage(image);
+    setShowList(false);
+  }
+
   return (
-    <main>
-      <h1>Fotografías documentales</h1>
+    <main className="app-shell">
+      <header className="app-header">
+        <h1>Autenticación documental</h1>
+        <p>Registro de fotografías</p>
+      </header>
 
-      <form onSubmit={handleSubmit}>
-        <label htmlFor="image">Seleccionar fotografía</label>
-        <input
-          id="image"
-          type="file"
-          accept=".jpg,.jpeg,.png,image/jpeg,image/png"
-          onChange={(event) => setSelectedFile(event.target.files?.[0] || null)}
-        />
-        <button type="submit" disabled={loading}>
-          {loading ? "Cargando..." : "Registrar fotografía"}
+      <nav className="action-bar" aria-label="Acciones principales">
+        <label className="icon-button" title="Registrar fotografía">
+          <span aria-hidden="true">＋</span>
+          <span className="sr-only">Registrar fotografía</span>
+          <input
+            type="file"
+            accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+            onChange={handleFileChange}
+            disabled={loading}
+          />
+        </label>
+
+        <button
+          className="list-button"
+          type="button"
+          onClick={() => setShowList((visible) => !visible)}
+          aria-expanded={showList}
+        >
+          Ver imágenes ({images.length})
         </button>
-      </form>
+      </nav>
 
-      {message && <p role="status">{message}</p>}
+      {message && <p className="message" role="status">{message}</p>}
 
-      <h2>Fotografías registradas ({images.length})</h2>
-      {images.length === 0 ? (
-        <p>No hay fotografías registradas.</p>
-      ) : (
-        <ul>
-          {images.map((image) => (
-            <li key={image.id}>
-              <img src={image.file_url} alt={image.original_name} width="120" />
-              <div>
-                <p>{image.original_name}</p>
-                <p>
-                  {image.width} × {image.height} · {image.status}
-                </p>
-                <p>{new Date(image.created_at).toLocaleString()}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
+      {showList && (
+        <section className="image-list" aria-label="Imágenes registradas">
+          <div className="section-heading">
+            <h2>Imágenes registradas</h2>
+            <button type="button" onClick={() => setShowList(false)}>
+              Cerrar
+            </button>
+          </div>
+
+          {images.length === 0 ? (
+            <p>No hay imágenes registradas.</p>
+          ) : (
+            <ul>
+              {images.map((image) => (
+                <li key={image.id}>
+                  <button className="image-row" type="button" onClick={() => selectImage(image)}>
+                    <img src={image.file_url} alt="" width="64" height="48" />
+                    <span>
+                      <strong>{image.original_name}</strong>
+                      <small>
+                        {image.width} × {image.height} · {image.status}
+                      </small>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {!selectedImage && !showList && (
+        <p className="empty-state">Selecciona una imagen para verla aquí.</p>
+      )}
+
+      {selectedImage && (
+        <div className="image-overlay" role="dialog" aria-modal="true" aria-label="Imagen seleccionada">
+          <button className="close-button" type="button" onClick={() => setSelectedImage(null)}>
+            ×
+          </button>
+          <img src={selectedImage.file_url} alt={selectedImage.original_name} />
+          <p>{selectedImage.original_name}</p>
+        </div>
       )}
     </main>
   );
