@@ -126,23 +126,33 @@ def detect_document_corners(image: np.ndarray, expected_aspect: float = 1.5):
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     blurred = cv2.GaussianBlur(gray, (5, 5), 0)
     image_area = float(height * width)
+    candidates = []
+
+    # Se combinan umbral de luminosidad y bordes: la tarjeta suele ser más clara
+    # que la superficie, pero los reflejos pueden interrumpir su contorno.
+    binary_masks = [
+        cv2.threshold(gray, 130, 255, cv2.THRESH_BINARY)[1],
+        cv2.threshold(gray, 155, 255, cv2.THRESH_BINARY)[1],
+    ]
+    edge_masks = [
+        cv2.Canny(blurred, 20, 100),
+        cv2.Canny(blurred, 35, 120),
+        cv2.Canny(blurred, 50, 150),
+    ]
+
+    for mask in binary_masks:
+        contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        _collect_document_candidates(contours, candidates, image_area, expected_aspect)
 
     # La iluminación y los reflejos de una fotografía real pueden apagar parte
-    # del borde. Se prueban dos sensibilidades antes de aceptar el encuadre completo.
-    for lower, upper in ((20, 100), (35, 120), (50, 150)):
-        edges = cv2.Canny(blurred, lower, upper)
+    # del borde. Se prueban varias sensibilidades antes de aceptar el encuadre completo.
+    for edges in edge_masks:
         contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
-        for contour in sorted(contours, key=cv2.contourArea, reverse=True):
-            perimeter = cv2.arcLength(contour, True)
-            approximation = cv2.approxPolyDP(contour, 0.02 * perimeter, True)
-            area = cv2.contourArea(approximation)
-            if (
-                len(approximation) == 4
-                and image_area * 0.20 <= area < image_area * 0.95
-                and cv2.isContourConvex(approximation)
-            ):
-                corners = order_points(approximation.reshape(4, 2))
-                return orient_corners(corners, expected_aspect), "contour"
+        _collect_document_candidates(contours, candidates, image_area, expected_aspect)
+
+    if candidates:
+        _, corners = min(candidates, key=lambda candidate: candidate[0])
+        return orient_corners(corners, expected_aspect), "contour"
 
     # Una fotografía ya recortada al documento no tiene necesariamente un borde detectable.
     # En ese caso se utilizan sus límites completos y se informa en el diagnóstico.
@@ -152,6 +162,26 @@ def detect_document_corners(image: np.ndarray, expected_aspect: float = 1.5):
         ),
         "image_bounds",
     )
+
+
+def _collect_document_candidates(contours, candidates, image_area, expected_aspect):
+    expected_ratio = max(expected_aspect, 1 / expected_aspect)
+    for contour in sorted(contours, key=cv2.contourArea, reverse=True):
+        perimeter = cv2.arcLength(contour, True)
+        if perimeter == 0:
+            continue
+        approximation = cv2.approxPolyDP(contour, 0.02 * perimeter, True)
+        area = cv2.contourArea(approximation)
+        if len(approximation) != 4 or area < image_area * 0.12 or area >= image_area * 0.95:
+            continue
+        if not cv2.isContourConvex(approximation):
+            continue
+        corners = order_points(approximation.reshape(4, 2))
+        width = (np.linalg.norm(corners[1] - corners[0]) + np.linalg.norm(corners[2] - corners[3])) / 2
+        height = (np.linalg.norm(corners[3] - corners[0]) + np.linalg.norm(corners[2] - corners[1])) / 2
+        detected_ratio = max(width / max(height, 1e-6), height / max(width, 1e-6))
+        aspect_error = abs(math.log(max(detected_ratio, 1e-6) / expected_ratio))
+        candidates.append((aspect_error, corners))
 
 
 def orient_corners(corners: np.ndarray, expected_aspect: float) -> np.ndarray:
