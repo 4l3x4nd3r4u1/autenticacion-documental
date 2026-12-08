@@ -1,0 +1,105 @@
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from uuid import uuid4
+
+import cv2
+import numpy as np
+from flask import Flask, jsonify, request
+from werkzeug.utils import secure_filename
+
+
+ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+MIN_IMAGE_SIDE = 200
+
+
+def create_app(test_config: dict | None = None) -> Flask:
+    """Crear la aplicación Flask con la configuración indicada."""
+
+    project_root = Path(__file__).resolve().parents[1]
+    app = Flask(__name__)
+    app.config.from_mapping(
+        UPLOAD_DIR=project_root / "data" / "uploads",
+        METADATA_DIR=project_root / "data" / "metadata",
+        MAX_IMAGE_BYTES=MAX_IMAGE_BYTES,
+        MIN_IMAGE_SIDE=MIN_IMAGE_SIDE,
+    )
+    if test_config:
+        app.config.update(test_config)
+
+    Path(app.config["UPLOAD_DIR"]).mkdir(parents=True, exist_ok=True)
+    Path(app.config["METADATA_DIR"]).mkdir(parents=True, exist_ok=True)
+
+    @app.get("/api/health")
+    def health():
+        return jsonify({"status": "ok"})
+
+    @app.post("/api/images")
+    def register_image():
+        uploaded_file = request.files.get("image")
+        if uploaded_file is None:
+            return _error("Debe enviar una imagen en el campo 'image'.", 400)
+
+        original_name = secure_filename(uploaded_file.filename or "")
+        if not original_name:
+            return _error("El archivo debe tener un nombre válido.", 400)
+
+        extension = Path(original_name).suffix.lower()
+        if extension not in ALLOWED_EXTENSIONS:
+            return _error("Solo se aceptan imágenes JPG, JPEG o PNG.", 415)
+
+        image_bytes = uploaded_file.read(app.config["MAX_IMAGE_BYTES"] + 1)
+        if len(image_bytes) > app.config["MAX_IMAGE_BYTES"]:
+            return _error("La imagen supera el límite de 10 MB.", 413)
+
+        image_array = np.frombuffer(image_bytes, dtype=np.uint8)
+        decoded_image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
+        if decoded_image is None:
+            return _error("El archivo no contiene una imagen válida.", 400)
+
+        height, width = decoded_image.shape[:2]
+        if min(width, height) < app.config["MIN_IMAGE_SIDE"]:
+            return _error(
+                f"La imagen debe tener al menos {app.config['MIN_IMAGE_SIDE']} píxeles por lado.",
+                422,
+            )
+
+        image_id = uuid4().hex
+        stored_name = f"{image_id}{extension}"
+        image_path = Path(app.config["UPLOAD_DIR"]) / stored_name
+        metadata_path = Path(app.config["METADATA_DIR"]) / f"{image_id}.json"
+
+        metadata = {
+            "id": image_id,
+            "original_name": original_name,
+            "stored_name": stored_name,
+            "content_type": uploaded_file.content_type or "application/octet-stream",
+            "width": int(width),
+            "height": int(height),
+            "size_bytes": len(image_bytes),
+            "status": "Pendiente",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+        try:
+            image_path.write_bytes(image_bytes)
+            metadata_path.write_text(
+                json.dumps(metadata, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        except OSError:
+            if image_path.exists():
+                image_path.unlink()
+            return _error("No se pudo guardar la fotografía.", 500)
+
+        return jsonify(metadata), 201
+
+    return app
+
+
+def _error(message: str, status_code: int):
+    return jsonify({"error": message}), status_code
+
