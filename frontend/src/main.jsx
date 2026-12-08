@@ -9,17 +9,30 @@ function withFileUrl(image) {
   };
 }
 
+function asPercent(value) {
+  return typeof value === "number" ? `${(value * 100).toFixed(1)}%` : "—";
+}
+
+function Metric({ label, value }) {
+  return (
+    <div className="metric">
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+}
+
 function AnalysisResult({ analysis }) {
   return (
     <section className="analysis-panel" aria-label="Resultado del análisis">
-      <div className="analysis-summary">
+      <div className="result-heading">
         <div>
-          <p className="analysis-label">Resultado</p>
-          <p className="analysis-status">{analysis.status}</p>
+          <p className="eyebrow">Resultado del análisis</p>
+          <h2 className="analysis-status">{analysis.status}</h2>
         </div>
-        <div>
-          <p className="analysis-label">Score</p>
-          <p className="analysis-score">{analysis.score}%</p>
+        <div className="score-block">
+          <p className="eyebrow">Compatibilidad</p>
+          <strong className="analysis-score">{analysis.score}%</strong>
         </div>
       </div>
 
@@ -27,9 +40,14 @@ function AnalysisResult({ analysis }) {
         El score representa compatibilidad visual y geométrica experimental; no es una probabilidad legal de autenticidad.
       </p>
 
-      <ul className="analysis-reasons">
-        {analysis.reasons.map((reason) => <li key={reason}>{reason}</li>)}
-      </ul>
+      {analysis.reasons?.length > 0 && (
+        <div className="reasons-block">
+          <p className="eyebrow">Motivos del resultado</p>
+          <ul className="analysis-reasons">
+            {analysis.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+          </ul>
+        </div>
+      )}
 
       <div className="analysis-images">
         <figure>
@@ -46,11 +64,18 @@ function AnalysisResult({ analysis }) {
         </figure>
       </div>
 
-      <details>
+      <details className="technical-details">
         <summary>Ver transformaciones y métricas</summary>
+        <dl className="metric-grid">
+          <Metric label="Correlación visual" value={analysis.metrics?.correlation?.toFixed?.(3) ?? "—"} />
+          <Metric label="Gradientes" value={asPercent(analysis.metrics?.gradient_score)} />
+          <Metric label="SVD" value={asPercent(analysis.metrics?.svd_score)} />
+          <Metric label="Cobertura geométrica" value={asPercent(analysis.geometry?.coverage)} />
+          <Metric label="Coincidencias útiles" value={`${analysis.registration?.inliers ?? 0} / ${analysis.registration?.matches ?? 0}`} />
+          <Metric label="Inclinación estimada" value={analysis.pose?.available ? `${analysis.pose.tilt_deg}°` : "No disponible"} />
+        </dl>
         <pre>{JSON.stringify({
           transformations: analysis.transformations,
-          metrics: analysis.metrics,
           registration: analysis.registration,
           geometry: analysis.geometry,
           pose: analysis.pose,
@@ -97,6 +122,17 @@ function App() {
     loadImages().catch((error) => setMessage(error.message));
   }, []);
 
+  useEffect(() => {
+    if (!viewerOpen) return undefined;
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape") closeViewer();
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [viewerOpen]);
+
   async function registerImage(file) {
     setLoading(true);
     setMessage("");
@@ -138,6 +174,7 @@ function App() {
     setSelectedImage(image);
     setAnalysis(null);
     setAnalysisError("");
+    setMessage("");
     const shouldAnalyze = galleryMode === "analyze";
     setGalleryMode(null);
     if (shouldAnalyze) {
@@ -177,7 +214,7 @@ function App() {
     <main className="app-shell">
       <header className="app-header">
         <h1>Autenticación documental</h1>
-        <p>Registro de fotografías</p>
+        <p>Verifica una fotografía frente a una referencia documental</p>
       </header>
 
       <nav className="action-bar" aria-label="Acciones principales">
@@ -197,6 +234,7 @@ function App() {
           type="button"
           onClick={() => setGalleryMode((mode) => mode === "view" ? null : "view")}
           aria-expanded={galleryMode === "view"}
+          data-active={galleryMode === "view"}
         >
           Ver imágenes ({images.length})
         </button>
@@ -206,6 +244,7 @@ function App() {
           type="button"
           onClick={() => setGalleryMode((mode) => mode === "analyze" ? null : "analyze")}
           aria-expanded={galleryMode === "analyze"}
+          data-active={galleryMode === "analyze"}
         >
           Analizar imagen
         </button>
@@ -225,8 +264,11 @@ function App() {
       {galleryMode && (
         <section className="image-list" aria-label="Imágenes registradas">
           <div className="section-heading">
-            <h2>{galleryMode === "analyze" ? "Seleccionar imagen para analizar" : "Imágenes registradas"}</h2>
-            <button type="button" onClick={() => setGalleryMode(null)}>
+            <div>
+              <p className="eyebrow">{galleryMode === "analyze" ? "Paso 1" : "Registro"}</p>
+              <h2>{galleryMode === "analyze" ? "Selecciona una imagen para analizar" : "Imágenes registradas"}</h2>
+            </div>
+            <button className="text-button" type="button" onClick={() => setGalleryMode(null)}>
               Cerrar
             </button>
           </div>
@@ -235,10 +277,10 @@ function App() {
             <p>No hay imágenes registradas.</p>
           ) : (
             <ul>
-              {images.map((image) => (
+              {images.map((image, index) => (
                 <li key={image.id}>
-                  <button className="image-row" type="button" onClick={() => selectImage(image)}>
-                    <img src={image.file_url} alt="" width="64" height="48" />
+                  <button className="image-row" type="button" onClick={() => selectImage(image)} aria-label={`Seleccionar fotografía ${index + 1}`}>
+                    <img src={image.file_url} alt={`Fotografía ${index + 1}`} />
                   </button>
                 </li>
               ))}
@@ -259,7 +301,7 @@ function App() {
           aria-label="Imagen seleccionada"
           onClick={closeViewer}
         >
-          <button className="close-button" type="button" onClick={closeViewer}>
+          <button className="close-button" type="button" onClick={closeViewer} aria-label="Cerrar imagen">
             ×
           </button>
           <div className="image-viewer" onClick={(event) => event.stopPropagation()}>
