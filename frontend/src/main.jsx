@@ -140,12 +140,20 @@ function App() {
       )}
 
       {selectedImage && (
-        <div className="image-overlay" role="dialog" aria-modal="true" aria-label="Imagen seleccionada">
+        <div
+          className="image-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Imagen seleccionada"
+          onClick={() => setSelectedImage(null)}
+        >
           <button className="close-button" type="button" onClick={() => setSelectedImage(null)}>
             ×
           </button>
-          <img src={selectedImage.file_url} alt={selectedImage.original_name} />
-          <p>{selectedImage.original_name}</p>
+          <div className="image-viewer" onClick={(event) => event.stopPropagation()}>
+            <img src={selectedImage.file_url} alt={selectedImage.original_name} />
+            <p>{selectedImage.original_name}</p>
+          </div>
         </div>
       )}
     </main>

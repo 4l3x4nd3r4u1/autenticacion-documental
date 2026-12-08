@@ -1,7 +1,7 @@
 :root {
   font-family: system-ui, sans-serif;
   color: #172033;
-  background: #f5f7fa;
+  background: #fff;
 }
 
 * {
@@ -38,6 +38,12 @@ button,
 .message,
 .empty-state {
   margin: 0;
+}
+
+.app-header h1,
+.section-heading h2,
+.image-row strong {
+  font-weight: 400;
 }
 
 .app-header p {
@@ -108,6 +114,7 @@ button,
 
 .image-list ul {
   display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   padding: 0;
   margin: 16px 0 0;
@@ -115,10 +122,9 @@ button,
 }
 
 .image-row {
-  display: flex;
+  display: grid;
   width: 100%;
-  align-items: center;
-  gap: 12px;
+  gap: 8px;
   padding: 8px;
   border: 1px solid #e1e6ee;
   border-radius: 8px;
@@ -127,7 +133,11 @@ button,
 }
 
 .image-row img {
-  object-fit: cover;
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 220px;
+  object-fit: contain;
   border-radius: 4px;
   background: #eef1f5;
 }
@@ -160,19 +170,31 @@ button,
 }
 
 .image-overlay p {
-  position: absolute;
-  bottom: 18px;
   margin: 0;
   color: white;
+  text-align: center;
 }
 
 .close-button {
   position: absolute;
   top: 18px;
   right: 18px;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  color: white;
   font-size: 24px;
+}
+
+.close-button:hover {
+  background: transparent;
+}
+
+@media (max-width: 640px) {
+  .image-list ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .sr-only {
