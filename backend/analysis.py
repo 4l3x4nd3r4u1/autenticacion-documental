@@ -301,7 +301,9 @@ def calculate_metrics(capture: np.ndarray, reference: np.ndarray, mask: np.ndarr
         correlation = 0.0
     else:
         correlation = float(np.corrcoef(capture_values, reference_values)[0, 1])
-    correlation_score = _unit_score((correlation + 1.0) / 2.0)
+    # Una correlación cercana a cero no representa compatibilidad media.
+    # Solo la correlación positiva aporta evidencia a favor de la referencia.
+    correlation_score = _unit_score(correlation)
 
     capture_gradient = _gradient_magnitude(capture_gray)
     reference_gradient = _gradient_magnitude(reference_gray)
@@ -369,10 +371,19 @@ def classify_result(metrics, geometry, registration, detection_method):
         + 0.25 * metrics["svd_score"]
         + 0.15 * geometry["coverage"]
     )
+    reliable_registration = _has_reliable_registration(registration)
+
+    # Gradientes y valores singulares describen estructura general de una
+    # imagen; por sí solos no demuestran que pertenezca al documento.
+    if not reliable_registration:
+        score *= 0.75
+    if not reliable_registration and metrics["correlation"] < 0.10:
+        score = min(score, 39.0)
+
     reasons = []
     if detection_method == "image_bounds":
         reasons.append("No se detectó un borde completo; se usaron los límites de la fotografía.")
-    if registration["method"] != "orb-ransac" or registration["inliers"] < 6 or registration["inlier_ratio"] < 0.5:
+    if not reliable_registration:
         reasons.append("No hubo suficientes coincidencias para confirmar la alineación afín.")
     if registration["registration_error_px"] > 12:
         reasons.append("El error de alineación es alto.")
@@ -387,10 +398,7 @@ def classify_result(metrics, geometry, registration, detection_method):
 
     if (
         score >= 75
-        and registration["method"] == "orb-ransac"
-        and registration["inliers"] >= 6
-        and registration["inlier_ratio"] >= 0.5
-        and registration["registration_error_px"] <= 12
+        and reliable_registration
     ):
         status = "Compatible"
     elif score >= 50:
@@ -398,6 +406,15 @@ def classify_result(metrics, geometry, registration, detection_method):
     else:
         status = "Posiblemente diferente"
     return score, status, reasons
+
+
+def _has_reliable_registration(registration: dict) -> bool:
+    return (
+        registration["method"] == "orb-ransac"
+        and registration["inliers"] >= 6
+        and registration["inlier_ratio"] >= 0.5
+        and registration["registration_error_px"] <= 12
+    )
 
 
 def build_heatmap(capture: np.ndarray, reference: np.ndarray, mask: np.ndarray):

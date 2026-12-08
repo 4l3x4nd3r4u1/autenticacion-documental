@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from backend.app import create_app
+from backend.analysis import classify_result
 
 
 @pytest.fixture
@@ -76,4 +77,27 @@ def test_analyze_rejects_unknown_reference(analysis_client):
 
     assert response.status_code == 422
     assert "referencia" in response.get_json()["error"].lower()
+
+
+def test_classify_does_not_reward_unrelated_image_with_high_score():
+    score, status, reasons = classify_result(
+        {
+            "correlation": 0.04,
+            "correlation_score": 0.04,
+            "gradient_score": 0.86,
+            "svd_score": 0.99,
+        },
+        {"coverage": 1.0, "clipped_regions": []},
+        {
+            "method": "identity",
+            "inliers": 3,
+            "inlier_ratio": 0.0,
+            "registration_error_px": 100.0,
+        },
+        "contour",
+    )
+
+    assert score < 50
+    assert status == "Posiblemente diferente"
+    assert reasons
 
