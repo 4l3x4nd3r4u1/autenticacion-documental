@@ -25,7 +25,8 @@ def analyze_document(
         raise AnalysisError("No se pudo leer la fotografía seleccionada.")
 
     reference_height, reference_width = reference_image.shape[:2]
-    corners, detection_method = detect_document_corners(capture)
+    expected_aspect = manifest["width"] / manifest["height"]
+    corners, detection_method = detect_document_corners(capture, expected_aspect)
     pose = estimate_pose(corners, capture.shape[:2], manifest)
 
     destination = np.float32(
@@ -120,20 +121,28 @@ def load_reference(reference_root: Path, reference_id: str):
     return manifest, reference_image
 
 
-def detect_document_corners(image: np.ndarray):
+def detect_document_corners(image: np.ndarray, expected_aspect: float = 1.5):
     height, width = image.shape[:2]
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     blurred = cv2.GaussianBlur(gray, (5, 5), 0)
-    edges = cv2.Canny(blurred, 50, 150)
-    contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
-
     image_area = float(height * width)
-    for contour in sorted(contours, key=cv2.contourArea, reverse=True):
-        perimeter = cv2.arcLength(contour, True)
-        approximation = cv2.approxPolyDP(contour, 0.02 * perimeter, True)
-        area = cv2.contourArea(approximation)
-        if len(approximation) == 4 and area >= image_area * 0.20 and cv2.isContourConvex(approximation):
-            return order_points(approximation.reshape(4, 2)), "contour"
+
+    # La iluminación y los reflejos de una fotografía real pueden apagar parte
+    # del borde. Se prueban dos sensibilidades antes de aceptar el encuadre completo.
+    for lower, upper in ((20, 100), (35, 120), (50, 150)):
+        edges = cv2.Canny(blurred, lower, upper)
+        contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+        for contour in sorted(contours, key=cv2.contourArea, reverse=True):
+            perimeter = cv2.arcLength(contour, True)
+            approximation = cv2.approxPolyDP(contour, 0.02 * perimeter, True)
+            area = cv2.contourArea(approximation)
+            if (
+                len(approximation) == 4
+                and image_area * 0.20 <= area < image_area * 0.95
+                and cv2.isContourConvex(approximation)
+            ):
+                corners = order_points(approximation.reshape(4, 2))
+                return orient_corners(corners, expected_aspect), "contour"
 
     # Una fotografía ya recortada al documento no tiene necesariamente un borde detectable.
     # En ese caso se utilizan sus límites completos y se informa en el diagnóstico.
@@ -143,6 +152,18 @@ def detect_document_corners(image: np.ndarray):
         ),
         "image_bounds",
     )
+
+
+def orient_corners(corners: np.ndarray, expected_aspect: float) -> np.ndarray:
+    top_width = np.linalg.norm(corners[1] - corners[0])
+    bottom_width = np.linalg.norm(corners[2] - corners[3])
+    left_height = np.linalg.norm(corners[3] - corners[0])
+    right_height = np.linalg.norm(corners[2] - corners[1])
+    detected_aspect = ((top_width + bottom_width) / 2) / ((left_height + right_height) / 2)
+
+    if detected_aspect < expected_aspect:
+        return np.roll(corners, -1, axis=0)
+    return corners
 
 
 def order_points(points: np.ndarray) -> np.ndarray:
@@ -190,14 +211,19 @@ def register_affine(capture: np.ndarray, reference: np.ndarray):
     projected = cv2.transform(source_points.reshape(-1, 1, 2), affine).reshape(-1, 2)
     errors = np.linalg.norm(projected - destination_points, axis=1)
     inlier_error = float(np.median(errors[inliers])) if np.any(inliers) else 100.0
-    stats = _registration_stats(
-        len(good_matches), int(inliers.sum()), inlier_error, "orb-ransac"
-    )
+    inlier_count = int(inliers.sum())
     linear_part = affine[:, :2]
+    scale = float((np.linalg.norm(linear_part[:, 0]) + np.linalg.norm(linear_part[:, 1])) / 2)
+    if inlier_count < 4 or not 0.5 <= scale <= 2.0:
+        return identity, _registration_stats(len(good_matches), inlier_count, 100.0, "identity")
+
+    stats = _registration_stats(
+        len(good_matches), inlier_count, inlier_error, "orb-ransac"
+    )
     stats["rotation_deg"] = round(
         float(np.degrees(np.arctan2(linear_part[1, 0], linear_part[0, 0]))), 4
     )
-    stats["scale"] = round(float((np.linalg.norm(linear_part[:, 0]) + np.linalg.norm(linear_part[:, 1])) / 2), 4)
+    stats["scale"] = round(scale, 4)
     return affine.astype(np.float32), stats
 
 
