@@ -14,3 +14,10 @@ data/metadata/*
 frontend/node_modules/
 frontend/dist/
 
+# Fuentes descargadas y páginas renderizadas; conservarlas localmente,
+# pero no subir documentos oficiales completos al repositorio.
+references/bolivia-ci/source/
+references/bolivia-ci/pages/
+references/bolivia-ci/reference-front-candidate.png
+
+

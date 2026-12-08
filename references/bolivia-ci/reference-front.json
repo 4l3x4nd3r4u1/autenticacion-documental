@@ -1,0 +1,55 @@
+{
+  "id": "bolivia-ci-front",
+  "name": "Cédula de Identidad boliviana - anverso de referencia didáctica",
+  "version": "formato implementado desde 2023",
+  "image": "reference-front.png",
+  "width": 800,
+  "height": 520,
+  "physical_width_cm": 8.5,
+  "physical_height_cm": 5.5,
+  "source": "SEGIP, Decreto Supremo N.º 4924 y publicaciones institucionales descargadas localmente",
+  "privacy": {
+    "variable_fields_redacted": true,
+    "excluded_from_comparison": [
+      "fotografía",
+      "nombres y apellidos",
+      "número de cédula",
+      "serie y sección",
+      "fechas",
+      "firma"
+    ]
+  },
+  "regions": [
+    {
+      "id": "header",
+      "name": "Encabezado institucional",
+      "kind": "fixed",
+      "polygon": [[28, 20], [575, 20], [575, 78], [28, 78]]
+    },
+    {
+      "id": "left-security-pattern",
+      "name": "Patrón de seguridad lateral",
+      "kind": "fixed",
+      "polygon": [[0, 230], [48, 230], [48, 500], [0, 500]]
+    },
+    {
+      "id": "right-security-pattern",
+      "name": "Patrón de seguridad derecho",
+      "kind": "fixed",
+      "polygon": [[650, 145], [795, 145], [795, 350], [650, 350]]
+    },
+    {
+      "id": "security-rosette",
+      "name": "Elemento gráfico de seguridad",
+      "kind": "fixed",
+      "polygon": [[620, 350], [770, 350], [770, 505], [620, 505]]
+    },
+    {
+      "id": "bottom-pattern",
+      "name": "Patrón de seguridad inferior",
+      "kind": "fixed",
+      "polygon": [[50, 450], [300, 450], [300, 515], [50, 515]]
+    }
+  ]
+}
+
