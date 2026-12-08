@@ -51,6 +51,18 @@ Respuesta exitosa: `201 Created`, con el identificador de la fotografía y estad
 
 `GET /api/health` comprueba que el backend esté disponible.
 
+## Ejecutar el frontend mínimo
+
+En otra terminal, con el backend activo:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Abrir `http://127.0.0.1:5173`. Esta primera interfaz permite registrar fotografías y consultar la lista con sus miniaturas.
+
 ## Limitaciones actuales
 
 Todavía no se analiza la autenticidad ni se genera score. Esas capacidades pertenecen a la HU03 y se implementarán después.
