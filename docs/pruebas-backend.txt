@@ -1,0 +1,6 @@
+.........................                                                [100%]
+25 passed in 3.21s
+
+Validación de sintaxis JSX: 0 diagnósticos (TypeScript transpileModule).
+Compilación Vite: no ejecutada, registro npm inaccesible (EAI_AGAIN/ENOTCACHED).
+Pendiente: pruebas visuales y físicas en WSL/Ubuntu.

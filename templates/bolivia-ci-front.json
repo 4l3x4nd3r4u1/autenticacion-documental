@@ -1,0 +1,48 @@
+{
+  "id": "bolivia-ci-front",
+  "version": "didactica-2023-v1",
+  "width": 800,
+  "height": 520,
+  "dpi": null,
+  "regions": [
+    {
+      "name": "Encabezado institucional",
+      "box": [
+        28,
+        20,
+        575,
+        78
+      ]
+    },
+    {
+      "name": "Patrón de seguridad lateral",
+      "box": [
+        0,
+        230,
+        48,
+        500
+      ]
+    },
+    {
+      "name": "Elemento gráfico de seguridad",
+      "box": [
+        620,
+        350,
+        770,
+        505
+      ]
+    },
+    {
+      "name": "Patrón de seguridad inferior",
+      "box": [
+        50,
+        450,
+        300,
+        515
+      ]
+    }
+  ],
+  "source": "SEGIP, Decreto Supremo N.º 4924 y publicaciones institucionales descargadas localmente",
+  "validated": false,
+  "privacy": "Campos variables cubiertos; fragmento de fecha cubierto en integración."
+}

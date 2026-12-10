@@ -1,8 +1,6 @@
-# Informe del proyecto
+**Versión integrada 2.0 **
 
-## Sistema de Autenticación de Documentos Oficiales
-
-### 1. Iniciativa
+## 1. Iniciativa
 
 Desarrollar un sistema web que permita registrar fotografías de documentos de identidad, compararlas automáticamente con una referencia documental y presentar evidencia visual y matemática para apoyar una decisión de revisión.
 
@@ -63,9 +61,9 @@ Implementar un prototipo web que analice automáticamente una fotografía de doc
 - Fotografías JPG, JPEG y PNG.
 - Registro local de fotografías.
 - Consulta visual de fotografías registradas.
-- Análisis del anverso de una cédula de identidad de referencia.
+- Muestra sintética calibrada a 30° y anverso didáctico de cédula boliviana; catálogo del pasaporte corriente boliviano, pendiente de referencia autorizada.
 - Corrección de perspectiva mediante homografía.
-- Orientación automática de la tarjeta.
+- Orientación automática mediante candidatos de registro; selección manual de cuatro esquinas como respaldo.
 - Alineación afín cuando existen coincidencias suficientes.
 - Gradientes, correlación y comparación SVD.
 - Verificación de regiones fijas.
@@ -79,9 +77,11 @@ Implementar un prototipo web que analice automáticamente una fotografía de doc
 - Lectura confiable de datos personales mediante OCR.
 - Canal infrarrojo real.
 - Corrección de lente sin calibración de cámara.
-- Corrección avanzada de curvatura.
+- Corrección avanzada de curvatura de documentos reales: objetivo pendiente de validación, no excluido del requisito docente.
 - Gestión multiusuario y despliegue productivo.
-- Reporte descargable completo, correspondiente a la HU04 pendiente.
+- Certificación de formatos oficiales y calibración de umbrales sobre documentos de diferentes titulares, pendientes de muestras autorizadas.
+
+El MVP incluye historial persistente y reporte JSON completo; ambos deben comprobarse también desde el navegador.
 
 ## 5. Factibilidad
 
@@ -92,7 +92,7 @@ El prototipo utiliza herramientas de código abierto:
 | Componente | Tecnología | Uso |
 |---|---|---|
 | Interfaz | React y Vite | Carga, consulta y visualización |
-| API | Python y Flask | Recepción y coordinación del análisis |
+| API | Python y FastAPI | Recepción y coordinación del análisis |
 | Procesamiento | NumPy y OpenCV | Matrices, geometría e imágenes |
 | Pruebas | Pytest | Pruebas unitarias y de integración |
 | Persistencia MVP | Archivos locales y JSON | Fotografías, metadatos y resultados |
@@ -151,7 +151,15 @@ Las regiones fijas se modelan como polígonos. Se verifica si están dentro de l
 
 ### 6.7 Orientación 3D
 
-La pose se estima de forma aproximada mediante `solvePnP` y se expresa con un ángulo de inclinación y un cuaternio. Sin calibración de cámara, el valor es experimental.
+La pose se estima mediante `solvePnP` con parámetros intrínsecos aportados, y se expresa mediante un ángulo y un cuaternio XYZW. Sin calibración no se reporta una pose. Se calcula la visibilidad planar de las regiones dentro del frustum de cámara. La prueba sintética tiene una pose conocida; la validación física permanece pendiente.
+
+### 6.8 Proyecciones y deformaciones
+
+La corrección radial se realiza con parámetros de lente calibrados. El flujo óptico estima desplazamientos locales limitados; solo se aplica si reduce el error, y las métricas forenses conservan la imagen alineada sin deformación. El registro local de textura mediante ECC proporciona una matriz y una descomposición de rotación y escala.
+
+### 6.9 Window-Viewport y análisis de seguridad
+
+Una matriz de escalado y traslación transforma coordenadas canónicas al viewport unitario; Canvas incorpora la densidad de píxeles de la pantalla. El DPI físico de una foto casual no se infiere de su resolución. El análisis de correlación intercanal y bloques JPEG complementa la comparación, sin probar por sí solo manipulación. Las intersecciones de líneas observadas se validan en la muestra ficticia, no en hologramas físicos.
 
 ## 7. Marco práctico
 
@@ -166,13 +174,13 @@ Ordenamiento de esquinas y homografía
         ↓
 Vista corregida
         ↓
-Registro afín con ORB y RANSAC
+Registro afín con ORB/SIFT, normalización y RANSAC
         ↓
-Gradientes + correlación + SVD
+Gradientes + correlación + SVD + intercanal/JPEG
         ↓
 Verificación de regiones fijas
         ↓
-Score + razones + mapa de calor
+Score + razones + mapa de calor + reporte persistente
 ```
 
 Si la alineación afín no es confiable, el sistema la rechaza y devuelve `No concluyente` en lugar de mostrar una transformación inválida.
@@ -187,8 +195,8 @@ El operador necesita registrar fotografías, consultarlas y analizar una selecci
 |---|---|---|---|
 | RF01 | Registrar una fotografía documental | HU01 | Implementado |
 | RF02 | Consultar y seleccionar fotografías registradas | HU02 | Implementado |
-| RF03 | Analizar una fotografía y explicar el resultado | HU03 | MVP implementado |
-| RF04 | Consultar análisis anteriores y descargar reportes | HU04 | Pendiente |
+| RF03 | Analizar una fotografía y explicar el resultado | HU03 | Prototipo probado sintéticamente |
+| RF04 | Consultar análisis anteriores y descargar reportes | HU04 | API probada, interfaz pendiente de validación |
 
 ## 9. Historias de usuario
 
@@ -204,6 +212,7 @@ El operador necesita registrar fotografías, consultarlas y analizar una selecci
 - Asignar un identificador único.
 - Guardar la fotografía y sus metadatos.
 - Registrar el estado inicial `Pendiente`.
+- Mostrar consentimiento de uso y guardar datos localmente; limitar el tamaño a 10 MB y 24 MP, con mínimo de 200 px por lado.
 
 **Valor:** conserva una evidencia disponible para revisión posterior.
 
@@ -235,7 +244,9 @@ El operador necesita registrar fotografías, consultarlas y analizar una selecci
 - Verificar regiones fijas y cobertura.
 - Mostrar `Compatible`, `No concluyente` o `Posiblemente diferente`.
 - Mostrar razones, vista corregida, vista alineada, mapa de calor y matrices.
-- No solicitar que el usuario marque manualmente esquinas o anomalías.
+- Detección automática por defecto; permitir marcar cuatro esquinas cuando falle (ajuste respecto del informe original).
+- Seleccionar una referencia versionada, comparar zonas fijas y mantener evidencia de los 11 puntos matemáticos del docente.
+- No emitir score cuando falte evidencia; distinguir resultado experimental de autenticidad legal.
 
 **Valor:** entrega el resultado principal y evidencia para revisarlo.
 
@@ -243,11 +254,11 @@ El operador necesita registrar fotografías, consultarlas y analizar una selecci
 
 **Como** encargado de verificar documentos, **quiero** consultar análisis anteriores y descargar sus reportes **para** documentar las revisiones realizadas.
 
-**Criterios de aceptación pendientes:**
+**Criterios de aceptación:**
 
 - Mostrar los análisis realizados junto con fecha, score y estado.
 - Permitir abrir nuevamente el resultado.
-- Descargar un reporte JSON o HTML.
+- Descargar un reporte JSON con imágenes codificadas en base64 (HTML opcional).
 - Incluir imágenes, métricas, razones y transformaciones.
 
 **Valor:** permite conservar y compartir evidencia del análisis.
@@ -260,59 +271,36 @@ Las fases matemáticas, endpoints y funciones de OpenCV son tareas internas para
 
 ## 11. Product backlog
 
-| Prioridad | Elemento | Resultado esperado | Estado |
-|---|---|---|---|
-| Alta | HU01 | Registrar y validar fotografías | Completado |
-| Alta | HU02 | Listar y visualizar fotografías | Completado |
-| Alta | HU03 | Analizar y explicar compatibilidad | MVP completado |
-| Alta | Mejorar la detección en fotografías difíciles | Reducir falsos `No concluyente` | Pendiente |
-| Media | HU04 | Consultar y descargar reportes | Pendiente |
-| Media | Calibrar score y umbrales | Medir falsos positivos y negativos | Pendiente |
-| Baja | Corrección de lente | Usar calibración real de cámara | Experimental |
-| Baja | Corrección de curvatura | Probar documentos doblados | Experimental |
+| Prioridad | Elemento | Estado de integración |
+|---|---|---|
+| Alta | HU01: registro | API comprobada; UI pendiente de validación en WSL |
+| Alta | HU02: consulta | API comprobada; UI pendiente de validación en WSL |
+| Alta | HU03: análisis y catálogo | Prototipo probado en muestras sintéticas y autocomparación de cédula |
+| Alta | HU04: historial y JSON | API comprobada; UI pendiente de validación en WSL |
+| Alta | BUG-001: fotografías físicas | Abierto, se mejoró registro y diagnóstico |
+| Alta | Pasaporte boliviano | Falta referencia autorizada y validación |
+| Alta | Requisitos 3.4, 3.7–3.11 | Implementaciones iniciales; falta validación física |
+| Alta | Calibrar score y umbrales | Pendiente con muestras independientes |
 
 ## 12. Plan de sprints
 
-### Sprint 1 — Registro y consulta
+Plan unificado de dos semanas. No se atribuyen ceremonias ni tiempos reales sin registros.
 
-- Preparar Flask, React y persistencia local.
-- Implementar HU01.
-- Implementar HU02.
-- Validar carga, almacenamiento, listado y visualización.
+### 12.1 Sprint 1 — Registro, consulta y análisis inicial (días 1–7)
 
-### Sprint 2 — Análisis matemático
+- Preparar FastAPI, React, catálogo y persistencia local.
+- HU01, HU02 y tareas 3.1–3.6 de HU03.
+- Verificar carga, almacenamiento, listado, visualización y homografía.
 
-- Incorporar la referencia didáctica.
-- Implementar homografía.
-- Implementar orientación automática.
-- Implementar registro afín.
-- Implementar score y mapa de calor.
-- Implementar HU03.
+### 12.2 Sprint 2 — Análisis, trazabilidad y validación (días 8–14)
 
-### Sprint 3 — Validación y trazabilidad
+- HU03, tareas 3.7–3.11; máscaras, clasificación y diagnóstico.
+- HU04: historial y reporte descargable.
+- Pruebas de captura, referencia autorizada de pasaporte, revisión del informe y defensa.
 
-- Probar fotografías inclinadas.
-- Validar regiones fijas.
-- Revisar resultados `No concluyente`.
-- Implementar HU04.
-- Exportar reportes.
+### 12.3 Sprint Review y retrospectiva
 
-### Sprint Review
-
-Demostrar el flujo completo:
-
-```text
-Registrar → Consultar → Seleccionar para analizar → Analizar → Revisar evidencia
-```
-
-### Retrospectiva
-
-Revisar:
-
-- qué falló en la detección de esquinas;
-- qué fotografías produjeron resultados no concluyentes;
-- si el score coincide con la evidencia visual;
-- qué tareas deben priorizarse para la siguiente iteración.
+Demostrar registro → consulta → análisis → evidencia → historial → descarga. Revisar problemas de captura, calibración, falsas conclusiones y alcance pendiente. Los roles y responsables se acuerdan entre integrantes. Se propone una Daily de 15 minutos y Review y Retrospectiva al finalizar cada sprint.
 
 ## 13. Vistas del sistema
 
@@ -326,7 +314,7 @@ Operador
   │     ├── Corregir perspectiva
   │     ├── Comparar con referencia
   │     └── Mostrar resultado y evidencia
-  └── Descargar reporte (pendiente)
+  └── Consultar historial y descargar JSON
 ```
 
 ### 13.2 Vista estática
@@ -334,10 +322,10 @@ Operador
 ```text
 React/Vite
     ↓ HTTP
-Flask
+FastAPI
     ├── Registro y consulta de fotografías
     ├── Coordinación del análisis
-    └── Servido de evidencias
+    └── Consulta de evidencias y reportes JSON
           ↓
 NumPy/OpenCV
     ├── Geometría
@@ -358,32 +346,19 @@ Almacenamiento local
 2. React consulta GET /api/images.
 3. El operador selecciona una fotografía.
 4. React envía POST /api/images/{id}/analyze.
-5. Flask carga la fotografía y la referencia.
+5. FastAPI carga la fotografía y la referencia.
 6. OpenCV corrige, alinea y compara.
-7. Flask guarda las evidencias y devuelve JSON.
+7. FastAPI guarda las evidencias y devuelve JSON.
 8. React muestra score, razones, imágenes y matrices.
 ```
 
-## 14. Pruebas TDD
+## 14. Pruebas automatizadas y enfoque TDD
 
-Las pruebas automatizadas cubren actualmente:
+La suite unificada conserva las 10 pruebas de regresión de v1.2 e incorpora 15 casos adicionales, incluyendo los casos parametrizados. Se verificaron geometría, cuaternios, gradientes, referencia sintética a 30°, registro ante ruido simulado, rechazo de archivos, persistencia, catálogo, autocomparación de cédula, máscaras, historial, reporte JSON, frustum planar, registro local y deformación controlada.
 
-- disponibilidad del backend;
-- registro de imagen válida;
-- rechazo de archivo sin imagen;
-- rechazo de extensión no permitida;
-- rechazo de contenido inválido;
-- rechazo de imagen pequeña;
-- listado de fotografías;
-- servicio de miniaturas;
-- análisis contra la referencia;
-- rechazo de una referencia desconocida.
+Resultado real ejecutado en el entorno Linux de integración: **25 passed** (Python 3.13.5, FastAPI 0.128.2, OpenCV 4.13). La prueba sintética produjo aproximadamente 93.92% de compatibilidad, 30° de inclinación y 0.620 px de error de registro. La autocomparación de la referencia de cédula obtuvo 100%: comprueba el flujo, no la capacidad de distinguir documentos falsos. Las pruebas de ruido y deformación son sintéticas, no validan fotografías físicas. La sintaxis JSX pasó la verificación; la compilación Vite y la prueba visual en WSL aún no se ejecutaron porque el entorno no pudo acceder al registro npm.
 
-Resultado registrado en el entorno de desarrollo:
-
-```text
-10 passed
-```
+Se recomienda el ciclo TDD (prueba que falla, implementación y refactorización) para los pendientes; no se afirma que exista evidencia de todo el proceso TDD histórico.
 
 ## 15. Escenarios BDD
 
@@ -419,6 +394,10 @@ Cuando se ejecuta el análisis
 Entonces el sistema muestra «No concluyente» y explica las causas
 ```
 
+### Consultar historial y descargar evidencia
+
+Dado que hay un análisis guardado, cuando el operador lo selecciona y descarga el reporte, entonces se recuperan los mismos resultados, matrices, motivos e imágenes aun después de reiniciar el servidor.
+
 ## 16. Definition of Done
 
 Una HU se considera terminada cuando:
@@ -427,16 +406,39 @@ Una HU se considera terminada cuando:
 - sus criterios de aceptación se pueden demostrar;
 - tiene pruebas correspondientes;
 - no introduce regresiones;
-- está integrada en Git mediante un commit claro;
+- está integrada en la versión compartida con trazabilidad de cambios (commit claro si se usa Git);
 - sus limitaciones están documentadas.
 
 ## 17. Estado actual y limitaciones
 
-El sistema ya permite registrar, consultar y analizar fotografías con una referencia didáctica del anverso de la cédula boliviana. La referencia fue preparada a partir de publicaciones institucionales del SEGIP y se cubrieron campos variables para no compararlos como elementos de seguridad.
+La versión conjunta utiliza FastAPI y React/Canvas del primer integrante, adaptando el almacenamiento, galería, metadatos, referencia didáctica y enfoque de regiones fijas del segundo. Se incorporó historial y JSON, y se amplió la evidencia matemática. El sistema es portable a Linux y WSL; los entornos virtuales se crean localmente. No se realizó push ni merge en GitHub.
 
-La implementación todavía es experimental. Una fotografía válida puede producir `No concluyente` por desenfoque, reflejos, diferencia de referencia, ausencia de calibración o falta de coincidencias afines. El resultado no constituye una certificación legal.
+La referencia de cédula fue aportada por el compañero y declara procedencia institucional del SEGIP. Se cubrió adicionalmente un fragmento de fecha y se excluyó la zona correspondiente. No es una referencia certificada. El pasaporte, central en el desafío docente, está pendiente de una muestra autorizada y no emite score hasta definir y validar las regiones. Se conserva la muestra ficticia de 30° para reproducir el desafío matemático.
+
+### 17.1 Matriz de trazabilidad de los requisitos del docente
+
+| Punto | Implementación v2.0 | Pendiente para cumplimiento completo |
+|---|---|---|
+| 3.1 Álgebra lineal e imágenes | Tensor RGB | IR es opcional; requeriría sensor y captura compatibles |
+| 3.2 Sistemas de coordenadas | Esquinas y normalización canónica | Robustez en capturas recortadas |
+| 3.3 Vectores | Sobel y comparación de gradientes | Microtexturas reales, resolución y ruido |
+| 3.4 Transformaciones lineales | Descomposición del afín y registro local ECC en patrón sintético | Validar patrones reales autorizados |
+| 3.5 Coordenadas homogéneas | Homografía 3×3, prueba sintética a 30° | Pasaporte real autorizado |
+| 3.6 Transformaciones afines | ORB/SIFT, RANSAC y rechazo de registros débiles | Prueba con fotografías físicas de distintos tipos |
+| 3.7 Proyecciones | Corrección con intrínsecos y distorsión; CLI de calibración | Calibración física y validación de lente |
+| 3.8 Orientación 3D | solvePnP y cuaternio con calibración | Validación física |
+| 3.9 Generalización | Flujo óptico, corrección si mejora el error; prueba sintética | Curvatura real; compensación por zonas fijas para documentos con datos variables |
+| 3.10 Window-Viewport | Matriz canónica→viewport unitario; Canvas con DPR y redimensionamiento | DPI físico de captura y referencia real |
+| 3.11 Verificación geométrica | Áreas, punto-en-polígono, intersección de segmentos observados sintéticos, recorte y frustum planar con calibración | Patrones reales y validación de visibilidad física; hologramas no verificables en una foto RGB |
+
+### 17.2 Limitaciones y aceptación pendiente
+
+El sistema puede devolver No concluyente por mala captura o registro débil; una puntuación baja no prueba falsificación. Los umbrales son provisionales y las métricas globales no validan la identidad. Se requiere validar fotos físicas, calibrar la cámara, medir resultados con muestras independientes y revisar los criterios de aceptación de las cuatro HU desde Ubuntu/WSL. La detección física de hologramas e IR requiere condiciones o sensores especiales. Los archivos privados no deben compartirse ni publicarse.
 
 ## 18. Fuentes documentales
+
+- Ing. Abraham Mamani Veliz, *Proyectos integradores*, Propuesta 1, archivo `proyectosParcial2.html` (04/11/2026).
+- Informe y código inicial del compañero, repositorio `4l3x4nd3r4u1/autenticacion-documental`, ZIP entregado por el equipo.
 
 - [Decreto Supremo N.º 4924 — SEGIP](https://www.segip.gob.bo/wp-content/uploads/2025/09/Decreto-Supremo-No-4924-26-de-abril-de-2023.pdf)
 - [Reseña histórica del SEGIP](https://www.segip.gob.bo/wp-content/uploads/2025/10/Resena-historica-SEGIP.pdf)

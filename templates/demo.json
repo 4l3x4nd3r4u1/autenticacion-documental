@@ -1,0 +1,36 @@
+{
+  "id": "demo",
+  "version": "1.0",
+  "width": 800,
+  "height": 560,
+  "dpi": 200,
+  "regions": [
+    {
+      "name": "Patron ondulado",
+      "box": [
+        30,
+        190,
+        770,
+        305
+      ]
+    },
+    {
+      "name": "Microtexto simulado",
+      "box": [
+        35,
+        330,
+        240,
+        490
+      ]
+    },
+    {
+      "name": "Patron cruzado simulado",
+      "box": [
+        510,
+        330,
+        750,
+        490
+      ]
+    }
+  ]
+}
