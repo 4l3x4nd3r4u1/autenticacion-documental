@@ -24,23 +24,35 @@ def local_contrast(a, sigma=9):
     return np.uint8(np.clip(128 + 35 * residual / np.maximum(spread, 5), 0, 255))
 
 
-def register(a, b, diagnostics=None, reference_mask=None):
+def register(a, b, diagnostics=None, reference_mask=None, geometry_check=None):
     """Match independent features; preserve original pixels for forensic analysis."""
     report = diagnostics if diagnostics is not None else []
+    fallback = None
+    # Both inputs must exclude variable fields before any preprocessing.
+    # Work on copies; the original evidence and score remain unchanged.
+    if reference_mask is not None:
+        allowed = reference_mask > 0
+        if allowed.shape != a.shape[:2] or allowed.shape != b.shape[:2]:
+            raise ValueError('Máscara de registro incompatible')
+        a_work = np.where(allowed[:, :, None], a, 127).astype(np.uint8)
+        b_work = np.where(allowed[:, :, None], b, 127).astype(np.uint8)
+        feature_mask = cv.erode(reference_mask, np.ones((7, 7), np.uint8))
+    else:
+        a_work, b_work, feature_mask = a, b, None
     for method in ('ORB', 'ORB-CLAHE', 'SIFT-CLAHE', 'SIFT-LOCAL', 'SIFT-LOCAL-SMOOTH'):
         if method == 'ORB':
-            x, y = gray(a), gray(b)
+            x, y = gray(a_work), gray(b_work)
         elif 'LOCAL' in method:
-            x, y = local_contrast(a), local_contrast(b)
+            x, y = local_contrast(a_work), local_contrast(b_work)
             if method.endswith('SMOOTH'):
                 x, y = cv.GaussianBlur(x, (5, 5), 1.2), cv.GaussianBlur(y, (5, 5), 1.2)
         else:
-            x = cv.GaussianBlur(normalize(a), (3, 3), 0)
-            y = cv.GaussianBlur(normalize(b), (3, 3), 0)
+            x = cv.GaussianBlur(normalize(a_work), (3, 3), 0)
+            y = cv.GaussianBlur(normalize(b_work), (3, 3), 0)
         detector = cv.SIFT_create(nfeatures=2500) if method.startswith('SIFT') else cv.ORB_create(2500)
         norm = cv.NORM_L2 if method.startswith('SIFT') else cv.NORM_HAMMING
-        k, d = detector.detectAndCompute(x, None)
-        l, e = detector.detectAndCompute(y, reference_mask)
+        k, d = detector.detectAndCompute(x, feature_mask)
+        l, e = detector.detectAndCompute(y, feature_mask)
         item = {'method': method, 'capture_features': len(k), 'reference_features': len(l)}
         report.append(item)
         if d is None or e is None or len(e)<2:
@@ -69,7 +81,16 @@ def register(a, b, diagnostics=None, reference_mask=None):
         if error>3 or spread<.03 or count/len(good)<.25 or np.linalg.det(A[:,:2])<=0 or min(scales)<.7 or max(scales)>1.3:
             item['reason'] = 'Geometría o distribución de correspondencias no confiable'; continue
         item['accepted'] = True
-        return cv.warpAffine(a,A,(b.shape[1],b.shape[0])), A, error, count
+        result = (cv.warpAffine(a,A,(b.shape[1],b.shape[0])), A, error, count)
+        if geometry_check is None:
+            return result
+        item['geometry_complete'] = bool(geometry_check(A))
+        if item['geometry_complete']:
+            return result
+        if fallback is None:
+            fallback = result
+    if fallback is not None:
+        return fallback
     raise RegistrationError(report)
 
 def elastic(a,b):

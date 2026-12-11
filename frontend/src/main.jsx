@@ -48,7 +48,7 @@ function Evidence({result}) {
   if(!result) return null;
   return <><section id="results" aria-live="polite"><h2>02 · Resultado</h2><div className="result-head">
     {result.score!==null&&<div className="ring" style={{'--progress':result.score+'%'}} aria-hidden="true"><span>{result.score}%</span></div>}
-    <div><div className="score">{result.score===null?'Sin puntuación':result.score+'%'}</div><h3>{result.status||'No concluyente'} · clasificación experimental</h3></div>
+    <div><div className="score">{result.score===null?(Number.isFinite(result.preliminary_score)?result.preliminary_score+'%':'Sin puntuación'):result.score+'%'}</div>{result.score===null&&Number.isFinite(result.preliminary_score)&&<p className="warning">Similitud visual preliminar · no validada</p>}<h3>{result.status||'No concluyente'} · clasificación experimental</h3></div>
   </div><p>Referencia {result.template} · cobertura de métricas {(result.coverage*100).toFixed(0)}% · {result.elapsed_ms} ms</p>
   {typeof result.compared_pixels==='number'&&<p>Regiones fijas: {result.compared_pixels.toLocaleString()} píxeles comparados (área configurada).</p>}
   <ResultMetrics result={result}/>{result.warnings.map((w,i)=><p key={i} className="warning">{w}</p>)}</section>

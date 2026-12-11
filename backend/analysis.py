@@ -46,25 +46,47 @@ def analyze(img, options, is_jpeg=False):
         for r in cfg['regions']:
             x,y,X,Y=r['box']; reference_mask[y:Y,x:X]=255
     candidates=[p]
-    if options.get('corners') is None:
+    # A calibrated manual pose has a specified coordinate convention.
+    if K is None or options.get('corners') is None:
         candidates.extend(np.roll(p,-i,axis=0) for i in (2,1,3))
+    if options.get('corners') is None:
         ih,iw=img.shape[:2]
         if abs((iw/ih)/(w/h)-1)<.08:
             candidates.append(np.float32([[0,0],[iw-1,0],[iw-1,ih-1],[0,ih-1]]))
+    best=None
+    out['orientation_diagnostics']=[]
     for index,candidate in enumerate(candidates):
         rect,H,dst=g.rectify(img,candidate,w,h)
+        diagnostics=[]
+        initial_valid=cv.warpPerspective(np.full(img.shape[:2],255,np.uint8),H,(w,h))
+        def geometry_complete(A):
+            valid=cv.warpAffine(initial_valid,A,(w,h))
+            return all(float(np.mean(valid[y:Y,x:X]>250))>=.98 for x,y,X,Y in (r['box'] for r in cfg['regions']))
         try:
-            aligned,A,error,n=f.register(rect,ref,out['registration_diagnostics'],reference_mask)
-            p=candidate
-            out['orientation_candidate']=index
-            if index==len(candidates)-1 and len(candidates)==5: out['detection_method']='image_bounds'
-            out.update(corners=p.tolist(),homography=H.tolist(),rectified=encode(rect),gradient=encode(cv.normalize(f.gradients(rect),None,0,255,cv.NORM_MINMAX).astype(np.uint8)))
-            if K is not None: out['pose']=g.pose(p,K,w,h)
-            break
+            aligned,A,error,n=f.register(rect,ref,diagnostics,reference_mask,geometry_check=geometry_complete)
         except f.RegistrationError:
+            out['orientation_diagnostics'].append({'candidate':index,'accepted':False})
             continue
-    else:
+        valid=cv.warpPerspective(np.full(img.shape[:2],255,np.uint8),H,(w,h))
+        valid=cv.warpAffine(valid,A,(w,h))
+        visibility=[float(np.mean(valid[y:Y,x:X]>250)) for x,y,X,Y in (r['box'] for r in cfg['regions'])]
+        # Rank by geometric validity, then by residual deformation and support.
+        # Never select by final forensic similarity or change score thresholds.
+        deformation=float(np.linalg.norm(A[:,:2]-np.eye(2)))
+        quality=(all(v>=.98 for v in visibility),-deformation,n,-error)
+        out['orientation_diagnostics'].append({'candidate':index,'accepted':True,'min_visibility':min(visibility,default=1.0),'deformation':deformation,'inliers':n,'error_px':error})
+        if best is None or quality>best[0]:
+            best=(quality,index,candidate,rect,H,aligned,A,error,n,diagnostics)
+    if best is None:
         out['warnings'].append('Registro afín no confiable. Prueba con la muestra impresa, luz uniforme y las cuatro esquinas completas.'); out['elapsed_ms']=round((time.perf_counter()-start)*1000); return out
+    _,index,p,rect,H,aligned,A,error,n,diagnostics=best
+    out['registration_diagnostics']=diagnostics
+    out['orientation_candidate']=index
+    if index==4: out['detection_method']='image_bounds'
+    if out['detection_method']=='image_bounds':
+        out['warnings'].append('Se usaron los límites de la fotografía. Si el documento tiene fondo o perspectiva, marca sus cuatro esquinas reales y repite el análisis.')
+    out.update(corners=p.tolist(),homography=H.tolist(),rectified=encode(rect),gradient=encode(cv.normalize(f.gradients(rect),None,0,255,cv.NORM_MINMAX).astype(np.uint8)))
+    if K is not None: out['pose']=g.pose(p,K,w,h)
     U,s,V=np.linalg.svd(A[:,:2]); R=U@V
     out.update(affine=A.tolist(),rotation=R.tolist(),scale=s.tolist(),registration_error_px=error,inliers=n,aligned=encode(aligned))
     corrected,elastic=f.elastic(aligned,ref) if cfg['id']=='demo' else (aligned,{'applied':False,'reason':'Corrección elástica global desactivada para referencias con campos variables'})
@@ -76,17 +98,21 @@ def analyze(img, options, is_jpeg=False):
         heat,metrics,count=f.fixed_region_features(aligned,ref,cfg['regions']); out['compared_pixels']=count
     out['metrics']=metrics; out['warnings'].append('La similitud puede disminuir por reflejos, desenfoque o efecto moiré. No implica falsificación.') if cfg['id']=='demo' and (metrics.get('correlacion_cruzada') or 0)<.65 else None
     mask=cv.warpPerspective(np.full(img.shape[:2],255,np.uint8),H,(w,h)); mask=cv.warpAffine(mask,A,(w,h)); regions=[]
-    ga,gb=f.gradients(aligned),f.gradients(ref)
     for region in cfg['regions']:
-        x,y,X,Y=region['box']; poly=[[x,y],[X,y],[X,Y],[x,Y]]; visible=float(np.mean(mask[y:Y,x:X]>250)); similarity=f.corr(ga[y:Y,x:X],gb[y:Y,x:X]); regions.append({'name':region['name'],'box':region['box'],'area_px2':g.area(poly),'center_inside':g.inside(poly,((x+X)/2,(y+Y)/2)),'diagonals_intersect':g.intersect(poly[0],poly[2],poly[1],poly[3]),'visible_fraction':visible,'clipped':visible<.98,'texture_correlation':similarity})
+        x,y,X,Y=region['box']; poly=[[x,y],[X,y],[X,Y],[x,Y]]; visible=float(np.mean(mask[y:Y,x:X]>250)); similarity=f.corr(f.gradients(aligned[y:Y,x:X]),f.gradients(ref[y:Y,x:X])); regions.append({'name':region['name'],'box':region['box'],'area_px2':g.area(poly),'center_inside':g.inside(poly,((x+X)/2,(y+Y)/2)),'diagonals_intersect':g.intersect(poly[0],poly[2],poly[1],poly[3]),'visible_fraction':visible,'clipped':visible<.98,'texture_correlation':similarity})
         regions[-1]['camera_frustum']=g.frustum_region(poly,out['pose'],K,img.shape,A)
         if cfg['id']=='demo' and region['name']=='Patron ondulado':
             regions[-1]['local_alignment']=f.local_alignment(aligned[y:Y,x:X],ref[y:Y,x:X])
         if cfg['id']=='demo' and region['name']=='Patron cruzado simulado':
             regions[-1]['observed_crossings']=f.observed_crossings(aligned[y:Y,x:X])
     out['regions']=regions; out['corrected']=encode(corrected)
+    if any(r['clipped'] for r in regions):
+        out['warnings'].append('Registro incompleto: hay regiones fuera del área válida. Revisa la captura y la referencia.')
     out['region_visibility']=float(np.mean([r['visible_fraction'] for r in regions])) if regions else None
     weights={'correlacion_cruzada':.35,'gradientes':.25,'svd_similitud':.25,'intercanal_similitud':.15}; available={k:max(0,min(1,v)) for k,v in metrics.items() if v is not None}; coverage=sum(weights[k] for k in available); out['coverage']=coverage; out['weights']=weights
+    # Diagnostic only: never substitute for a validated score or classification.
+    if cfg['id'] in ('demo','bolivia-ci-front') and regions and coverage>=.75 and coverage>0:
+        out['preliminary_score']=round(100*sum(weights[k]*v for k,v in available.items())/coverage,2)
     if cfg['id'] in ('demo','bolivia-ci-front') and regions and coverage>=.75 and all(not r['clipped'] for r in regions) and error<=3 and n>=12:
         out['score']=round(100*sum(weights[k]*v for k,v in available.items())/coverage,2)
         c=metrics.get('correlacion_cruzada'); grad=metrics.get('gradientes')
@@ -97,6 +123,10 @@ def analyze(img, options, is_jpeg=False):
         out['warnings'].append('Clasificación experimental: umbrales pendientes de calibración con muestras independientes.')
         if out['status']=='No concluyente': out['warnings'].append('Similitud insuficiente para una clasificación confiable; revisa la captura.')
     else: out['warnings'].append('Evidencia insuficiente para emitir score.' if cfg['id']!='bol-passport' else 'Pasaporte: puntuación suspendida hasta contar con regiones y muestras de validación.')
+    if out['score'] is not None:
+        out.pop('preliminary_score',None)
+    if out['score'] is None and out.get('preliminary_score') is not None:
+        out['warnings'].append('Similitud preliminar no validada: puede incluir regiones recortadas. No permite concluir autenticidad.')
     overlay=cv.addWeighted(aligned,.65,cv.applyColorMap(np.uint8(heat*255),cv.COLORMAP_JET),.35,0)
     if cfg['id']!='demo':
         overlay=aligned.copy() if reference_mask is None else np.where(reference_mask[:,:,None]>0,overlay,aligned)
